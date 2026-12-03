@@ -3670,6 +3670,9 @@ final class Browser: NSObject, ObservableObject {
             newsShowing = WhatsNew.due(prefs: prefs, welcoming: welcoming)
             // Once a day, quietly: is there a newer one?
             Updater.shared.checkIfDue { [weak self] line in self?.announce(line) }
+            // A branded build's Sparkle updater starts here too; nothing at
+            // all happens for an unbranded one (SparkleUpdates.swift).
+            SparkleUpdates.shared.start()
             // With your other Macs, if that is on (see Sync.swift).
             Sync.shared.start()
             // With iCloud, if that is on instead (see ICloudSync.swift).

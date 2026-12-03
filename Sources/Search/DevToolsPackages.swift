@@ -676,7 +676,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
     lazy var defaults: UserDefaults = UserDefaults(suiteName: Self.suite(id)) ?? DevToolsMemoryDefaults()
 
     nonisolated static func suite(_ id: String) -> String {
-        let base = Store.testing ? "com.officecommun.search.test.\(Store.world ?? "test")" : (Bundle.main.bundleIdentifier ?? "com.officecommun.search")
+        let base = Store.testing ? "com.officecommun.search.test.\(Store.world ?? "test")" : Brand.bundleID
         return "\(base).devtools.\(id)"
     }
 

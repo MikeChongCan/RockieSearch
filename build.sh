@@ -51,6 +51,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 CONFIG="${1:-release}"
 STEP="${2:-app}"
+# RockieSearch (fork-only; see brand.env and FORK.md). Brand only when asked
+# for with ROCKIE=1, never on CONFIG — CONFIG defaults to release, so keying on
+# it would brand a plain ./build.sh and every test run. Every BRAND_ value
+# below falls back to upstream's when the file is absent or the variable empty.
+if [ "${ROCKIE:-}" = 1 ] && [ -f brand.env ]; then . ./brand.env; fi
 ARCH="${SEARCH_ARCH:-$(uname -m)}"
 case "$ARCH" in
   arm64) OUT="build"; SUBFOLDER="" ;;
@@ -372,6 +377,33 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+# RockieSearch: the one place the user-visible identity is changed. The heredoc
+# above is upstream's, untouched, so a merge never conflicts here; this block
+# only runs when brand.env was sourced (ROCKIE=1), and leaves the executable
+# and the build/Search.app folder name as they are — tests and publish.sh use
+# them, and rockie-release.sh renames for users.
+if [ -n "${BRAND_NAME:-}" ]; then
+  BRAND_PLIST="$APP/Contents/Info.plist"
+  PB=/usr/libexec/PlistBuddy
+  $PB -c "Set :CFBundleName $BRAND_NAME" "$BRAND_PLIST"
+  $PB -c "Set :CFBundleDisplayName $BRAND_NAME" "$BRAND_PLIST"
+  $PB -c "Set :CFBundleIdentifier $BRAND_BUNDLE_ID" "$BRAND_PLIST"
+  # Only when the key is there: an upstream build made without it keeps its own.
+  if $PB -c "Print :NSHumanReadableCopyright" "$BRAND_PLIST" >/dev/null 2>&1; then
+    $PB -c "Set :NSHumanReadableCopyright © $BRAND_MAKER · $BRAND_NAME" "$BRAND_PLIST"
+  fi
+  $PB -c "Add :SearchTeamIdentifier string $BRAND_TEAM" "$BRAND_PLIST"
+  $PB -c "Add :SearchMaker string $BRAND_MAKER" "$BRAND_PLIST"
+  # The old JSON feed (AI engine + devtools only, no app) and Sparkle's.
+  $PB -c "Add :SearchFeedURL string ${BRAND_SITE}${SUBFOLDER}/appcast.json" "$BRAND_PLIST"
+  $PB -c "Add :SUFeedURL string ${BRAND_SITE}${SUBFOLDER}/appcast.xml" "$BRAND_PLIST"
+  $PB -c "Add :SUPublicEDKey string $BRAND_SPARKLE_KEY" "$BRAND_PLIST"
+  # Not sandboxed, so there is no installer launcher service to talk to, and
+  # Sparkle is asked to look on its own as the app does.
+  $PB -c "Add :SUEnableInstallerLauncherService bool false" "$BRAND_PLIST"
+  $PB -c "Add :SUEnableAutomaticChecks bool true" "$BRAND_PLIST"
+  echo "brand: $BRAND_NAME ($BRAND_BUNDLE_ID), feed ${BRAND_SITE}${SUBFOLDER}/appcast.xml"
+fi
 # A dev build's name, as a localised one: under the icon in the Dock, in
 # ⌘Tab and in Finder, macOS shows the bundle's folder name otherwise. The
 # plain names above stay "Search", matching the folder, since a folder named
@@ -381,6 +413,27 @@ if [ "$DEV" = 1 ]; then
   printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' "$SHOWN" "$SHOWN" \
     > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
   /usr/libexec/PlistBuddy -c "Add :LSHasLocalizedDisplayName bool true" "$APP/Contents/Info.plist"
+fi
+
+# Sparkle (Package.swift's binary target; SparkleUpdates.swift). Embedded in
+# every build, debug and release alike, because the binary links it and will
+# not launch without it. SwiftPM unpacks the xcframework under .build/
+# artifacts/; its macOS slice is universal, so the Intel build takes the same
+# one. If SwiftPM hasn't fetched it (a bare `swift build` has), ask it to.
+SPARKLE_FRAMEWORK="$(find .build/artifacts -type d -name 'Sparkle.framework' -path '*macos*' 2>/dev/null | head -1 || true)"
+if [ -z "$SPARKLE_FRAMEWORK" ]; then
+  swift build "${SWIFTFLAGS[@]}" --product Search >/dev/null
+  SPARKLE_FRAMEWORK="$(find .build/artifacts -type d -name 'Sparkle.framework' -path '*macos*' 2>/dev/null | head -1 || true)"
+fi
+[ -n "$SPARKLE_FRAMEWORK" ] || { echo "Sparkle.framework is not in .build/artifacts — swift build first" >&2; exit 1; }
+mkdir -p "$APP/Contents/Frameworks"
+# ditto keeps the framework's Versions/A symlinks; cp -R would flatten them.
+ditto "$SPARKLE_FRAMEWORK" "$APP/Contents/Frameworks/Sparkle.framework"
+# The binary has to be able to find it, or it dies at launch looking for
+# @rpath/Sparkle.framework. SwiftPM usually writes the rpath already; add it
+# only when it's missing, before anything is signed.
+if ! otool -l "$APP/Contents/MacOS/$NAME" | grep -q "@executable_path/../Frameworks"; then
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/$NAME"
 fi
 
 # Signing. A Developer ID certificate, when there is one, with the hardened
@@ -430,7 +483,23 @@ if [ -f "Search.provisionprofile" ]; then
   rm -f "$PROFILE_PLIST"
 fi
 if [ -n "$IDENTITY" ]; then
-  codesign --force --deep --timestamp --options runtime \
+  # Inside-out, the way Sparkle's documentation lays it out: --deep stopped
+  # being right for a nested helper, and the app's own entitlements must not
+  # be handed to anything inside it. Each of the framework's helpers, then the
+  # framework, then the app.
+  SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+  if [ -d "$SPARKLE" ]; then
+    codesign --force --timestamp --options runtime --preserve-metadata=entitlements \
+      --sign "$IDENTITY" "$SPARKLE/Versions/B/XPCServices/Installer.xpc"
+    codesign --force --timestamp --options runtime --preserve-metadata=entitlements \
+      --sign "$IDENTITY" "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+    codesign --force --timestamp --options runtime \
+      --sign "$IDENTITY" "$SPARKLE/Versions/B/Autoupdate"
+    codesign --force --timestamp --options runtime \
+      --sign "$IDENTITY" "$SPARKLE/Versions/B/Updater.app"
+    codesign --force --timestamp --options runtime --sign "$IDENTITY" "$SPARKLE"
+  fi
+  codesign --force --timestamp --options runtime \
     --entitlements "$ENTITLEMENTS" \
     --sign "$IDENTITY" "$APP"
   echo "signed as: $IDENTITY"
@@ -438,12 +507,31 @@ else
   # A build that cannot sign at all is not a build: `|| true` here let one
   # through as though it had finished, leaving a bundle that would not open.
   # set -e stops it now, with codesign's own words above.
-  codesign --force --deep --sign - "$APP"
+  SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+  if [ -d "$SPARKLE" ]; then
+    for ITEM in "$SPARKLE/Versions/B/XPCServices/Installer.xpc" \
+                "$SPARKLE/Versions/B/XPCServices/Downloader.xpc" \
+                "$SPARKLE/Versions/B/Autoupdate" \
+                "$SPARKLE/Versions/B/Updater.app" \
+                "$SPARKLE"; do
+      codesign --force --sign - "$ITEM"
+    done
+  fi
+  codesign --force --sign - "$APP"
   [ "$STEP" != "app" ] && echo "no Developer ID certificate found — the DMG will only open on this Mac" >&2
 fi
 
 echo "built: $APP as $SHOWN ($VERSION, $ARCH, build $BUILD)"
 [ "$STEP" = "app" ] && exit 0
+# RockieSearch: people get RockieSearch.app, never a second Search.app that
+# would replace upstream's in /Applications. A copy of the signed bundle under
+# the brand's name (a folder rename leaves the signature whole); build/
+# Search.app stays for the tests.
+if [ -n "${BRAND_NAME:-}" ]; then
+  rm -rf "$OUT/$BRAND_NAME.app"
+  ditto "$APP" "$OUT/$BRAND_NAME.app"
+  APP="$OUT/$BRAND_NAME.app"
+fi
 
 # The disk image: the app beside a shortcut to Applications, on a white
 # window with an arrow between them — drawn by Installer/background.swift and
@@ -464,7 +552,7 @@ if [ -x "$DMGBUILD" ] \
 then
   "$DMGBUILD" -s Installer/dmg.py \
     -D app="$APP" -D background="$ART/background.tiff" -D icon="$APP/Contents/Resources/AppIcon.icns" \
-    "$NAME" "$DMG" >/dev/null
+    "${BRAND_NAME:-$NAME}" "$DMG" >/dev/null
 else
   echo "note: no dmgbuild — a plain disk image, without its window laid out" >&2
   STAGE="build/dmg"
@@ -472,7 +560,7 @@ else
   mkdir -p "$STAGE"
   cp -R "$APP" "$STAGE/"
   ln -s /Applications "$STAGE/Applications"
-  hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
+  hdiutil create -volname "${BRAND_NAME:-$NAME}" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
   rm -rf "$STAGE"
 fi
 rm -rf "$ART"
@@ -491,7 +579,7 @@ echo "packed: $ZIP"
 # characters JSON minds escaped, is the line under the version in Settings.
 # Written last — after notarisation has stapled its ticket to the DMG, which
 # changes it — so the DMG's hash is the one people download.
-BASE="${SEARCH_DOWNLOAD_URL:-https://officecommun.com/search}"
+BASE="${SEARCH_DOWNLOAD_URL:-${BRAND_SITE:-https://officecommun.com/search}}"
 BASE="${BASE%/}$SUBFOLDER"
 NOTES=""
 if [ -f NOTES.md ]; then
@@ -510,7 +598,7 @@ write_engine() {
   [ "$ARCH" = "arm64" ] && [ -n "${SEARCH_AI_ENGINE_VERSION:-}" ] || return 0
   [[ "$SEARCH_AI_ENGINE_VERSION" =~ ^[0-9]+$ ]] || { echo "SEARCH_AI_ENGINE_VERSION is a whole number" >&2; exit 1; }
   [ -f "$ENGINE" ] || { echo "$ENGINE is missing — ./engine.sh arm64 makes it" >&2; exit 1; }
-  codesign --verify --strict -R='anchor apple generic and identifier "com.officecommun.search.ai-engine" and certificate leaf[subject.OU] = "7BYKA895MC"' "$ENGINE" \
+  codesign --verify --strict -R="anchor apple generic and identifier \"com.officecommun.search.ai-engine\" and certificate leaf[subject.OU] = \"${BRAND_TEAM:-7BYKA895MC}\"" "$ENGINE" \
     || { echo "$ENGINE isn't signed with the Developer ID as com.officecommun.search.ai-engine" >&2; exit 1; }
   local FILE="search-ai-engine-arm64-$SEARCH_AI_ENGINE_VERSION"
   mkdir -p "$OUT/ai"
@@ -582,9 +670,29 @@ if [ "$STEP" = "dmg" ]; then write_appcast; exit 0; fi
 # is fetched by an app that already trusts it, and is left as hashed.
 [ -z "$IDENTITY" ] && { echo "can't ship without a Developer ID certificate" >&2; exit 1; }
 for PACKAGE in "${DEVTOOLS_PACKAGES[@]}"; do build_devtools "$PACKAGE"; done
-for FILE in "$DMG" "$ZIP" "$OUT"/devtools/*.zip; do
-  xcrun notarytool submit "$FILE" --keychain-profile "${SEARCH_NOTARY_PROFILE:-search}" --wait
-done
+if [ -n "${BRAND_NOTARY_ASC_PROFILE:-}" ]; then
+  # RockieSearch: asc drives notarytool, so the profile lives in asc rather
+  # than in a keychain profile on each Mac that ships a build.
+  for FILE in "$DMG" "$ZIP" "$OUT"/devtools/*.zip; do
+    RESULT="$(asc --profile "$BRAND_NOTARY_ASC_PROFILE" notarization submit --file "$FILE" --wait --output json 2>&1)" \
+      || { echo "$RESULT" >&2; exit 1; }
+    echo "$RESULT" | grep -qi "accepted" \
+      || { echo "notarisation of $FILE was not Accepted:" >&2; echo "$RESULT" >&2; exit 1; }
+  done
+else
+  for FILE in "$DMG" "$ZIP" "$OUT"/devtools/*.zip; do
+    xcrun notarytool submit "$FILE" --keychain-profile "${SEARCH_NOTARY_PROFILE:-search}" --wait
+  done
+fi
 xcrun stapler staple "$DMG"
+# RockieSearch: Sparkle installs the app out of the ZIP, so the app in it
+# carries its own ticket too — stapled, then packed again, and its hash taken
+# again for the feed.
+if [ -n "${BRAND_NAME:-}" ]; then
+  xcrun stapler staple "$APP"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+  SHA="$(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
+fi
 write_appcast
 echo "shipped: $DMG, $ZIP, $OUT/appcast.json and its signed ZIP — ./publish.sh <folder> puts them on the site"

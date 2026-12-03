@@ -12,6 +12,15 @@ let package = Package(
         .library(name: "DevToolsFull", type: .dynamic, targets: ["DevToolsFull"]),
     ],
     targets: [
+        // Sparkle 2.10.1, the updater the branded app uses (SparkleUpdates.swift,
+        // brand.env): a binary target off the release ZIP, so nothing is built
+        // from source and no package dependency is added. build.sh copies the
+        // framework out of .build/artifacts/ into the app.
+        .binaryTarget(
+            name: "Sparkle",
+            url: "https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-for-Swift-Package-Manager.zip",
+            checksum: "4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a"
+        ),
         // What Search and a developer tools package say to each other.
         .target(
             name: "SearchPluginAPI",
@@ -38,7 +47,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Search",
-            dependencies: ["SearchPluginAPI"],
+            dependencies: ["SearchPluginAPI", "Sparkle"],
             path: "Sources/Search",
             // Same reasoning as the canvas app next door: the whole interface is
             // main-thread by nature, and Swift 6's strict isolation buys nothing
