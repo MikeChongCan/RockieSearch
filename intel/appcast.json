@@ -1,0 +1,92 @@
+{
+  "version": "1.0.24",
+  "build": 202612030701,
+  "url": "https://mikechongcan.github.io/RockieSearch/intel/Search.zip",
+  "dmg": "https://mikechongcan.github.io/RockieSearch/intel/Search.dmg",
+  "sha256": "9d0f5c400955e7ae63e810bc9cbb6b19a6f67db191428f938b35a8c523400ac3",
+  "dmgSha256": "fd90cf4b024d826220fc4cc8cb5c1a2068cc3302695fc67cc8688dac56895b77",
+  "notes": "Private windows, every space side by side, and your fixes. New, off until you turn it on: private tabs in a window of their own, every space laid out side by side, ⌘W closing the window with its last page, the tab keys and ⌘1–9 leaving out pinned tabs, a tab dropped onto another to split them, pinned extensions at the address as in Arc, the column coming back only with ⌘S, square window corners with the column folded, Bookmark This Page in the right-click menu, tidy tab titles from Apple Intelligence and each tab's memory on hover. Also new: Go to a selected address from the right-click menu, Share… for a tab, History › Clear… for a time range, File › Export Bookmarks…, folders of the sidebar's bookmarks opening in place, pinned extensions in your own order, a small window naming the space it opens in and sending its page to another, a × on the ⌃Tab switcher's card and a red mark on tabs in a call, feeds and other XML files drawn as a tree, your own filters and exceptions for Shield, and switching profiles from AppleScript. Narrow to icons has its switch back. Fixed among others: a crash closing tabs still loading with ⌘W, music in a tab behind another stopping at the end of a song, a paused SoundCloud or Spotify tab losing its place, Google Meet's mini window and a call freezing with the window covered, a tab waking signed out, the sound going on after the last window closed, Return sending a message while typing Chinese or Japanese on Threads, a small window from a link pulling you off a full-screen app, black or white frames round pinned icons, a ghost of the last page over a new tab, verification codes on a site's sign-in subdomains, adding a passkey on sites that ask for attestation, Bitwarden's popup cut short, FrankerFaceZ on Twitch, OneNote Web Clipper's sign-in, Hide Elements' ⌥-click taking too much, and an update that wouldn't install being downloaded every hour. Thanks to everyone who sent a fix.",
+  "minimumSystemVersion": "14.0",
+  "devtools": [
+{
+  "adds" : [
+    "Lighthouse",
+    "Recorder",
+    "Device toolbar",
+    "Sensors",
+    "Rendering"
+  ],
+  "api" : 1,
+  "binary" : "9000e9edc6ed85ab85cd8b8e3fc1730193305441a64e7fd898ef6ea2ec57823c",
+  "display" : "1.1",
+  "id" : "lite",
+  "menu" : [
+    {
+      "id" : "lighthouse",
+      "title" : "Lighthouse"
+    },
+    {
+      "id" : "recorder",
+      "title" : "Recorder"
+    },
+    {
+      "id" : "device",
+      "title" : "Device Toolbar"
+    }
+  ],
+  "name" : "Developer Tools Lite",
+  "sha256" : "4ecad7c300c94d29538004991d973be518ab3e3f260b9b0ca18d1194522feead",
+  "size" : 287384,
+  "summary" : "Lighthouse audits, a flow recorder and a device toolbar",
+  "url" : "https:\/\/mikechongcan.github.io\/RockieSearch\/intel\/devtools\/DevToolsLite-x86_64-2.zip",
+  "version" : 2
+},
+{
+  "adds" : [
+    "Chrome's panels, docking and keys",
+    "Lighthouse",
+    "Recorder",
+    "Device toolbar",
+    "Performance insights",
+    "CSS overview",
+    "Coverage and Issues",
+    "Extension panels"
+  ],
+  "api" : 1,
+  "binary" : "d14f78a5d13cbc96ab0f2afb792e96827c18a3e437f2b5e9ef01282959e2cb02",
+  "display" : "1.2",
+  "id" : "full",
+  "menu" : [
+    {
+      "id" : "devtools",
+      "title" : "Developer Tools"
+    },
+    {
+      "id" : "console",
+      "title" : "Console"
+    },
+    {
+      "id" : "pick",
+      "title" : "Inspect Element"
+    },
+    {
+      "id" : "lighthouse",
+      "title" : "Lighthouse"
+    },
+    {
+      "id" : "recorder",
+      "title" : "Recorder"
+    },
+    {
+      "id" : "device",
+      "title" : "Device Toolbar"
+    }
+  ],
+  "name" : "Developer Tools Full",
+  "sha256" : "85f860253fed1978e4867c1a3b14d387f2adc78e53fb06ab00cd05fcde485cb6",
+  "size" : 5411665,
+  "summary" : "Chrome-style developer tools docked beside the page, on ⌥⌘I in place of Web Inspector",
+  "url" : "https:\/\/mikechongcan.github.io\/RockieSearch\/intel\/devtools\/DevToolsFull-x86_64-3.zip",
+  "version" : 3
+}]
+}

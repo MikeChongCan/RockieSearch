@@ -1,0 +1,21 @@
+<?xml version="1.0" standalone="yes"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>RockieSearch</title>
+    <link>https://mikechongcan.github.io/RockieSearch</link>
+    <description>Most recent changes to RockieSearch.</description>
+    <language>en</language>
+    <item>
+      <title>RockieSearch 1.0.24</title>
+      <pubDate>Thu, 03 Dec 2026 07:08:17 -0600</pubDate>
+      <sparkle:version>202612030654</sparkle:version>
+      <sparkle:shortVersionString>1.0.24</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Private windows, every space side by side, and your fixes. New, off until you turn it on: private tabs in a window of their own, every space laid out side by side, ⌘W closing the window with its last page, the tab keys and ⌘1–9 leaving out pinned tabs, a tab dropped onto another to split them, pinned extensions at the address as in Arc, the column coming back only with ⌘S, square window corners with the column folded, Bookmark This Page in the right-click menu, tidy tab titles from Apple Intelligence and each tab's memory on hover. Also new: Go to a selected address from the right-click menu, Share… for a tab, History › Clear… for a time range, File › Export Bookmarks…, folders of the sidebar's bookmarks opening in place, pinned extensions in your own order, a small window naming the space it opens in and sending its page to another, a × on the ⌃Tab switcher's card and a red mark on tabs in a call, feeds and other XML files drawn as a tree, your own filters and exceptions for Shield, and switching profiles from AppleScript. Narrow to icons has its switch back. Fixed among others: a crash closing tabs still loading with ⌘W, music in a tab behind another stopping at the end of a song, a paused SoundCloud or Spotify tab losing its place, Google Meet's mini window and a call freezing with the window covered, a tab waking signed out, the sound going on after the last window closed, Return sending a message while typing Chinese or Japanese on Threads, a small window from a link pulling you off a full-screen app, black or white frames round pinned icons, a ghost of the last page over a new tab, verification codes on a site's sign-in subdomains, adding a passkey on sites that ask for attestation, Bitwarden's popup cut short, FrankerFaceZ on Twitch, OneNote Web Clipper's sign-in, Hide Elements' ⌥-click taking too much, and an update that wouldn't install being downloaded every hour. Thanks to everyone who sent a fix.]]></description>
+      <enclosure url="https://mikechongcan.github.io/RockieSearch/Search.zip"
+                 sparkle:edSignature="/B49K6Hb1Jq5BzIRaxYZEjcIslmgenW7fn/zVOFUAk4EeJif4L2XssgOFRLE5m37hQ8UCqxOLJW/tqrAE7zQCA=="
+                 length="9653689"
+                 type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
