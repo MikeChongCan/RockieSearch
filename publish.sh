@@ -13,6 +13,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 [ $# -eq 1 ] || { echo "usage: ./publish.sh <folder>" >&2; exit 1; }
+# RockieSearch (fork-only): brand.env names the team the packages are signed
+# with; upstream's is the fallback when the file is absent.
+if [ "${ROCKIE:-}" = 1 ] && [ -f brand.env ]; then . ./brand.env; fi
+PUBLISH_TEAM="${BRAND_TEAM:-7BYKA895MC}"
 ARCH="${SEARCH_ARCH:-arm64}"
 case "$ARCH" in
   arm64) FROM="build"; FOLDER="$1" ;;
@@ -30,14 +34,14 @@ grep -q "\"version\": \"$VERSION\"" "$FROM/appcast.json" \
   || { echo "$FROM/appcast.json isn't $VERSION — build it again first" >&2; exit 1; }
 CHIP="$(mktemp -d)"
 ditto -x -k "$FROM/Search.zip" "$CHIP"
-[ "$(lipo -archs "$CHIP/Search.app/Contents/MacOS/Search")" = "$ARCH" ] \
+[ "$(lipo -archs "$CHIP/${BRAND_NAME:-Search}.app/Contents/MacOS/Search")" = "$ARCH" ] \
   || { rm -rf "$CHIP"; echo "$FROM/Search.zip doesn't hold a $ARCH app — not publishing" >&2; exit 1; }
 rm -rf "$CHIP"
 # The signed feed has to hold up before it goes anywhere: builds from 1.0.4
 # read only it, and a broken one would stop every update without a word.
 CHECK="$(mktemp -d)"
 ditto -x -k "$FROM/appcast.json.zip" "$CHECK"
-codesign --verify -R='anchor apple generic and identifier "com.officecommun.search.appcast" and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "7BYKA895MC"' "$CHECK/appcast.json" \
+codesign --verify -R="anchor apple generic and identifier \"com.officecommun.search.appcast\" and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"$PUBLISH_TEAM\"" "$CHECK/appcast.json" \
   || { rm -rf "$CHECK"; echo "$FROM/appcast.json.zip doesn't verify — not publishing" >&2; exit 1; }
 cmp -s "$CHECK/appcast.json" "$FROM/appcast.json" || { rm -rf "$CHECK"; echo "the signed appcast isn't $FROM/appcast.json — not publishing" >&2; exit 1; }
 rm -rf "$CHECK"
@@ -74,7 +78,7 @@ if [ -n "$DEVTOOLS" ]; then
     case "$NAME" in *-"$ARCH"-*.zip) ;; *) echo "$NAME isn't a $ARCH package — not publishing" >&2; exit 1 ;; esac
     UNPACKED="$(mktemp -d)"
     ditto -x -k "$PACKAGE" "$UNPACKED"
-    codesign --verify --strict -R="anchor apple generic and identifier \"com.officecommun.search.devtools.$ID\" and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"7BYKA895MC\"" "$UNPACKED"/*.bundle \
+    codesign --verify --strict -R="anchor apple generic and identifier \"com.officecommun.search.devtools.$ID\" and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"$PUBLISH_TEAM\"" "$UNPACKED"/*.bundle \
       || { rm -rf "$UNPACKED"; echo "$PACKAGE isn't signed with the Developer ID as com.officecommun.search.devtools.$ID — not publishing" >&2; exit 1; }
     rm -rf "$UNPACKED"
   done <<< "$DEVTOOLS"

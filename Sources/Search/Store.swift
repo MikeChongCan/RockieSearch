@@ -180,7 +180,10 @@ enum Store {
     /// differ from stores made by identifier in how long extension workers
     /// are let live.
     static var ownContainer: Bool {
-        (Bundle.main.bundleIdentifier ?? "") != "com.officecommun.search"
+        let id = Bundle.main.bundleIdentifier ?? ""
+        // A branded build (RockieSearch) is as much "the real app" as
+        // upstream's is; a test copy, under an id of its own, is not.
+        return id != Brand.upstreamBundleID && id != Brand.bundleID
     }
 
     /// The fixed identifiers of a test world's WebKit stores: 1 for websites,
@@ -205,7 +208,10 @@ enum Store {
     static let folder: URL = {
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let home = support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
+        // A branded build (RockieSearch) keeps its own folder, so it never
+        // shares history or sessions with an installed upstream Search.
+        let appName = Brand.name
+        let home = support.appendingPathComponent(world.map { "\(appName) (\($0))" } ?? appName, isDirectory: true)
         if !testing {
             let old = support.appendingPathComponent("Office Browser", isDirectory: true)
             let files = FileManager.default

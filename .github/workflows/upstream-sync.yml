@@ -1,0 +1,88 @@
+name: Upstream sync
+
+# Keeps the fork close to driceroland/Search. Weekly, and by hand from the
+# Actions tab, upstream's main is fetched and merged into a branch called
+# upstream-sync; a pull request is opened against main so the merge is read
+# before it lands. Nothing is pushed to main directly.
+#
+# Needs a secret, SYNC_TOKEN: a PAT with `repo` and `workflow` scope, because
+# the default GITHUB_TOKEN may not open a pull request that touches workflow
+# files. Without it the workflow falls back to GITHUB_TOKEN and still runs.
+#
+# On conflicts nothing is pushed: an issue says to merge locally (a pull
+# request from upstream's main as it is would delete the fork's own files). Most conflicts will
+# be in build.sh — the one upstream file this fork edits most — and are
+# resolved by hand.
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/driceroland/Search.git
+          git fetch upstream main
+
+      - name: Anything new?
+        id: new
+        run: |
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "nothing new upstream"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge into upstream-sync
+        if: steps.new.outputs.changed == 'true'
+        id: merge
+        run: |
+          git config user.name "RockieStar"
+          git config user.email "rockie@rockiestar.local"
+          git checkout -B upstream-sync
+          if git merge --no-edit upstream/main; then
+            echo "clean=true" >> "$GITHUB_OUTPUT"
+            git push --force origin upstream-sync
+          else
+            # Never push upstream's main as it is: a pull request from it
+            # would delete every fork-only file. An issue says to merge locally.
+            git merge --abort
+            echo "clean=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open the pull request
+        if: steps.new.outputs.changed == 'true' && steps.merge.outputs.clean == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr create \
+            --base main --head upstream-sync \
+            --title "Merge upstream (driceroland/Search)" \
+            --body "Fetched and merged automatically. Read the diff, then merge." \
+            || echo "a pull request is already open for upstream-sync"
+
+      - name: Open an issue (conflicts)
+        if: steps.new.outputs.changed == 'true' && steps.merge.outputs.clean == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue list --state open --search "Upstream merge conflicts in:title" --json number --jq '.[0].number' | grep -q . \
+            || gh issue create \
+              --title "Upstream merge conflicts" \
+              --body "Upstream's main does not merge cleanly. Merge locally: \`git fetch upstream && git merge upstream/main\`, resolve (build.sh is the usual place), and push."

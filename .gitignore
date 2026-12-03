@@ -8,6 +8,10 @@ build/
 # Python's bytecode cache, left in Tests/ by the probe scripts.
 __pycache__/
 
+# The fork's private release plan: the working notes behind brand.env and
+# rockie-release.sh, not something to publish.
+.rockie-plan.md
+
 # Signing material that's tied to one Apple Developer account and should
 # never be committed, even though the scripts happily run without it.
 *.provisionprofile

@@ -1581,6 +1581,11 @@ final class Preferences: ObservableObject {
     @Published var installsUpdates: Bool {
         didSet {
             store.set(installsUpdates, forKey: Updater.installKey)
+            // A branded build's updates are Sparkle's; the same switch drives
+            // its own automaticallyDownloadsUpdates (SparkleUpdates.swift).
+            if SparkleUpdates.shared.active {
+                SparkleUpdates.shared.automaticallyDownloads = installsUpdates
+            }
             // Switched back on with one waiting: it goes in now.
             if installsUpdates { Updater.shared.install() }
         }

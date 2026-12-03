@@ -39,6 +39,9 @@ final class Updater: ObservableObject {
         if overridden, let set = ProcessInfo.processInfo.environment["SEARCH_FEED"], let url = URL(string: set) {
             return url
         }
+        // A branded build (RockieSearch) names its own feed in Info.plist
+        // (build.sh, brand.env); the upstream address is the fallback.
+        if let branded = Brand.feed { return branded }
         // An Intel Mac has a download of its own from 1.0.5 (build.sh,
         // SEARCH_ARCH=x86_64) and a feed beside it naming only Intel builds,
         // so neither kind of Mac is ever offered the other's.
@@ -157,6 +160,11 @@ final class Updater: ObservableObject {
     /// Search › Check for Updates…: the result is said in the line at the
     /// foot of the window, and an available update is offered in the menu.
     func checkByHand() {
+        // A branded build asks Sparkle, which brings up its own window.
+        if SparkleUpdates.shared.active {
+            SparkleUpdates.shared.checkForUpdates()
+            return
+        }
         switch stage {
         case .ready(let next):
             say?("Search \(next.version) is ready — relaunch to use it")
@@ -187,6 +195,15 @@ final class Updater: ObservableObject {
             checking = false
             lastChecked = Date()
             Store.settings.set(Date(), forKey: lastKey)
+            // A branded build takes its app updates from Sparkle
+            // (SparkleUpdates.swift). `fetch` above has already put the AI
+            // engine and devtools offers in place; the app itself is never
+            // offered or installed here.
+            if SparkleUpdates.shared.active {
+                stage = Updater.nothingNewer(after: stage)
+                done(nil)
+                return
+            }
             guard let found, found.build > Updater.build, found.runsHere else {
                 stage = Updater.nothingNewer(after: stage)
                 done(nil)
@@ -419,8 +436,9 @@ final class Updater: ObservableObject {
         return data
     }
 
-    /// The team that signs Search's releases, and with them its feed.
-    nonisolated static let team = "7BYKA895MC"
+    /// The team that signs Search's releases, and with them its feed. A
+    /// branded build names its own team in Info.plist (Brand.team).
+    nonisolated static let team = Brand.team
     nonisolated static let feedIdentifier = "com.officecommun.search.appcast"
 
     /// The feed inside `packed`, if it is Office Commun's: appcast.json with
