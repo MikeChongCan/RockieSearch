@@ -370,6 +370,7 @@ struct SearchApp: App {
                     // the one with the keys (up to four).
                     if browser.activeSplit != nil {
                         Button("Add Page to Split View") { browser.addPaneToSplit() }
+                            .shortcut("tabs.addPane")
                             .disabled(!browser.canAddPane)
                     }
                     Button("Focus Left Page") { browser.focusPane(onLeft: true) }
@@ -450,6 +451,16 @@ struct SearchApp: App {
                 Button("Close Other Tabs") { if let tab = browser.active { browser.closeOthers(but: tab) } }
                     .shortcut("tabs.closeOthers")
                     .disabled(browser.tabs.count < 2)
+                Button(browser.prefs.sidebar ? "Close Tabs Above" : "Close Tabs to the Left") {
+                    if let tab = browser.active { browser.closeTabsAbove(tab) }
+                }
+                .shortcut("tabs.closeAbove")
+                .disabled(browser.active.map { browser.tabsAbove($0).isEmpty } ?? true)
+                Button(browser.prefs.sidebar ? "Close Tabs Below" : "Close Tabs to the Right") {
+                    if let tab = browser.active { browser.closeTabsBelow(tab) }
+                }
+                .shortcut("tabs.closeBelow")
+                .disabled(browser.active.map { browser.tabsBelow($0).isEmpty } ?? true)
                 // The right-click menu's Put to Sleep, for the tab in front,
                 // where App Shortcuts and Settings › Shortcuts can reach it
                 // (#1729). Why a tab stays awake is said when it's chosen.
@@ -662,17 +673,24 @@ struct ContentView: View {
             if fullscreenTab != nil {
                 Color.black
             } else if browser.glassy {
-                GlassGround(prefs: browser.prefs, look: browser.wash)
-            } else if browser.homeBehindChrome {
-                HomeBackground(theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
-                               image: browser.prefs.homeThemeImage)
+                GlassGround(prefs: browser.prefs, look: browser.wash, mix: browser.washMix)
+            } else if browser.homeCanShow {
+                // Going between a space on its blank tab and one that isn't,
+                // the one ground giving way to the other with the rows.
+                HomeBlend(mix: browser.washMix, atRest: browser.homeBehindChrome) {
+                    cards ? Palette.frame : Palette.ground
+                } home: {
+                    HomeBackground(theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
+                                   image: browser.prefs.homeThemeImage)
+                }
             } else {
                 cards ? Palette.frame : Palette.ground
             }
             // As cards, the column, the bookmarks bar and the gaps around the
             // page share that ground, so the space's colour washes all of it
             // alike. Edge to edge the column and the strip bring their own.
-            if cards && !browser.glassy && !browser.homeBehindChrome { SpaceWash(look: browser.wash) }
+            // None over the Home background (chromeWash).
+            if cards && !browser.glassy { SpaceWash(look: browser.chromeWash, mix: browser.washMix) }
 
             // One stage, always. It starts beside the column and under the
             // strip, not behind them — a page sliding beneath floating chrome
@@ -1128,17 +1146,33 @@ struct ContentView: View {
     /// own whenever a tab has nowhere to be yet.
     @ViewBuilder
     private var field: some View {
-        // SplitStage owns the field whenever Split View is enabled, including
-        // an ordinary tab that is not currently paired. Drawing it here too
-        // leaves two offset address fields on a blank tab.
+        // SplitStage draws fields within their panes. Draw window-centred
+        // fields here instead, with one owner for the keyboard.
         if browser.fieldOnWindow || browser.fieldOverPeek {
             // Settings › The field in the middle of the window: over the
             // whole window, as Arc's, in place of the page's (idea 753).
             // And over a peek, whose panel covers the pane's field. It
             // keeps the place the setting gives it (see fieldOverPeek).
             Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
-        } else if !browser.prefs.splitView {
+        } else if browser.prefs.splitView, browser.blankFieldOnWindow {
+            // Keep the blank page's tiles with its field and use the page's
+            // vertical room, with the full window's width.
             ZStack {
+                HomeGrid(browser: browser)
+                Omnibox(browser: browser, over: false, fitted: true, tab: browser.activeID)
+            }
+            .padding(.top, chrome.height)
+            .padding(.bottom, farGap)
+        } else if !browser.prefs.splitView {
+            let column = sidebar && !browser.blankFieldOnWindow ? columnRoom : 0
+            ZStack {
+                // Keep the arrow cursor across the New Tab canvas and site tiles
+                // when leaving the address field in any direction (#2039).
+                if browser.fieldShowing {
+                    CursorGround()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea()
+                }
                 HomeGrid(browser: browser)
                 // The iPhone beta, a line under the field for now (IPhoneAsk.swift).
                 IPhoneAskNewTab(browser: browser)
@@ -1147,11 +1181,8 @@ struct ContentView: View {
                 Omnibox(browser: browser, over: !(browser.active?.isBlank ?? true),
                         high: browser.prefs.newTabFieldHigh && (browser.active?.isBlank ?? true))
             }
-            // Centred on the page, not on the window. The column of tabs
-            // is not what the field is standing over, and dimming it along
-            // with the page says otherwise.
-            .padding(.leading, sidebar && !sideOnRight ? columnRoom : 0)
-            .padding(.trailing, sidebar && sideOnRight ? columnRoom : 0)
+            .padding(.leading, sideOnRight ? 0 : column)
+            .padding(.trailing, sideOnRight ? column : 0)
         }
     }
 
@@ -1225,6 +1256,7 @@ struct ContentView: View {
             switcher: browser.tabSwitcher,
             tab: { [browser] id in browser.tabs.first { $0.id == id } ?? LittleWindow.holding(id)?.tab },
             current: browser.activeID,
+            glassy: browser.glassy,
             pick: { [browser] id in browser.commitTabSwitch(picking: id) }
         )
     }
@@ -1294,7 +1326,9 @@ struct ContentView: View {
                 if spreads {
                     // From the window's edge: the column is one of the panels
                     // while they are out, the tray in its place.
-                    SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth)
+                    SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth,
+                                 page: PageCard(corner: cardCorner, top: cardInsets.top,
+                                                bottom: cardInsets.bottom))
                         .frame(width: columnRoom, alignment: sideOnRight ? .trailing : .leading)
                         // Faded in and out: the panels themselves drop into
                         // place and fan out, and go back the same way
@@ -1308,7 +1342,7 @@ struct ContentView: View {
             // here watches the downloads at all.
             .overlay {
                 if browser.prefs.animatesDownloads || browser.downloadsEdge {
-                    DownloadFlightLayer(browser: browser, fetches: browser.fetches, onRight: sideOnRight)
+                    DownloadFlightLayer(browser: browser, gauge: browser.gauge, onRight: sideOnRight)
                 }
             }
             .overlay { switcherOverlay }
@@ -1318,7 +1352,7 @@ struct ContentView: View {
             .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
             // One gradient across the column, the bars and the ground alike.
             .environment(\.washRoom, CGSize(width: across, height: tall))
-            // And as strongly, Subtle, Rich or Vivid, as the space on screen asks.
+            // And as strongly, Subtle, Rich, Vivid or Bold, as the space on screen asks.
             .environment(\.washStrength, browser.washStrength)
             // The live tab as a pane of Liquid Glass, where the Mac has it.
             .environment(\.liquidTabs, browser.prefs.liquidTabs && LiquidTab.available)
@@ -1327,8 +1361,9 @@ struct ContentView: View {
             // there is to watch.
             .animation(browser.fieldShowing ? Motion.settle : Motion.quick, value: browser.fieldShowing)
             // The menu bar brought down in full screen takes the top: the bars
-            // start under it (see FullScreenReveal).
-            .padding(.top, browser.revealInset)
+            // start under it (see FullScreenReveal), unless Settings has it
+            // lie over them, the page kept still (#2112).
+            .padding(.top, browser.revealPush)
             .ignoresSafeArea()
             .background(windowSetup)
             .onChange(of: browser.prefs.sidebar) { _, _ in
@@ -1407,7 +1442,12 @@ struct ContentView: View {
                 if let window = ours(note) { browser.fullScreen = true; FullScreenReveal.of(window, browser: browser).entering(); resting?.isHidden = true }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
-                if let window = ours(note) { browser.fullScreen = false; FullScreenReveal.of(window, browser: browser).leaving() }
+                if let window = ours(note) {
+                    browser.fullScreen = false
+                    FullScreenReveal.of(window, browser: browser).leaving()
+                    // The column's picture is full screen's alone (ColumnCarry).
+                    Browsers.slot(of: window).map(ColumnCarry.cancel(in:))
+                }
             }
             // And as it is once there, or back: a way in that macOS gave up
             // on half way says so only by where the window ends up.
@@ -1683,6 +1723,10 @@ struct ContentView: View {
             window.isExcludedFromWindowsMenu = false
         }
         window.tabbingMode = .disallowed
+        // Search's own zoom into and out of full screen, in place of macOS's
+        // crossfade. Again on each setup: should SwiftUI have put its own
+        // delegate back, that one goes behind the transition anew.
+        FullScreenTransition.adopt(window)
         // No picture of the window for macOS's state restoration: Search
         // brings its windows back itself, from its own files. AppKit drew
         // one a while after launch and after each change, a buffer the
@@ -2071,6 +2115,11 @@ struct ContentView: View {
         return (editor.delegate as? NSTextField)?.delegate is AddressField.Coordinator
     }
 
+    private static func inTabAddressField(_ window: NSWindow) -> Bool {
+        guard let editor = window.firstResponder as? NSTextView else { return false }
+        return (editor.delegate as? NSTextField)?.delegate is TabAddressField.Coordinator
+    }
+
     /// Whether the tab switcher can come up: in this window, with nothing
     /// over the page it would have to cover. The find bar isn't one: it sits
     /// in a corner, stays open, and looks again on the tab picked (#553).
@@ -2078,11 +2127,7 @@ struct ContentView: View {
         guard let window, event.window === window else { return false }
         // Settings, History and the rest are tabs, and ⌃Tab goes to and
         // from them like any other.
-        return !browser.welcoming &&
-            !browser.reviewing && browser.styling == nil && !browser.bookmarksOpen &&
-            !browser.veiling && !browser.summoning && !browser.makingSpace &&
-            !browser.peekInFront && browser.editingTab == nil &&
-            browser.asking == nil && browser.offering == nil && browser.cardOffering == nil && browser.suggesting == nil
+        return browser.allowsTabSwitcher
     }
 
     /// The keys of the top row, by where they sit rather than what they type.
@@ -2255,9 +2300,10 @@ struct ContentView: View {
             // takes it away, back to the tab you were on, which is the one
             // touched last. Chosen before closing, so close() doesn't wake a
             // neighbour on the way. Anything typed keeps it; so does being
-            // the last tab, where closing it would close the window.
+            // the last tab open, where closing it would close the window or
+            // open a pin you put down (#2141).
             if let blank = browser.active, blank.isBlank, browser.typed.isEmpty,
-               let back = browser.tabs.filter({ $0.id != blank.id }).max(by: { $0.touched < $1.touched }) {
+               let back = Browser.escapeBack(from: blank, among: browser.tabs) {
                 browser.select(back)
                 browser.close(blank)
                 return true
@@ -2391,6 +2437,7 @@ struct ContentView: View {
                     }
                     return false
                 }
+                if command.id == Command.downloadsPanel, event.isARepeat { return true }
                 command.run(browser)
                 return true
             }
@@ -2438,6 +2485,13 @@ struct ContentView: View {
            browser.editingTab == nil, let window, event.window === window,
            ContentView.inAddressField(window) {
             browser.submit(aside: true, front: shifted)
+            return true
+        }
+        // The same in a tab's own address, typed into in the column or across
+        // the top (#2142): not while renaming it.
+        if event.keyCode == 36 || event.keyCode == 76, browser.editingTab != nil, !browser.renamingTab,
+           let window, event.window === window, ContentView.inTabAddressField(window) {
+            browser.commitTabEdit(aside: true, front: shifted)
             return true
         }
 

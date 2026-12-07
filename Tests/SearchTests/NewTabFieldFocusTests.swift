@@ -118,6 +118,75 @@ final class NewTabFieldFocusTests: XCTestCase {
         XCTAssertNotNil(field.currentEditor(), "plain new tab field must get keys back via keepsKeys")
     }
 
+    /// CursorGroundView resets the cursor to the arrow on cursorUpdate and
+    /// registers a tracking area without intercepting clicks (#2039).
+    func testCursorGroundResetsIBeamToArrowAndPassesHitsThrough() throws {
+        _ = NSApplication.shared
+        activationPolicy = NSApp.activationPolicy()
+        NSApp.setActivationPolicy(.prohibited)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: -30_000, y: -30_000, width: 800, height: 600),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let ground = CursorGroundView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView?.addSubview(ground)
+        ground.updateTrackingAreas()
+
+        XCTAssertNil(ground.hitTest(NSPoint(x: 100, y: 100)), "CursorGroundView must let clicks pass through")
+        XCTAssertTrue(ground.trackingAreas.contains { $0.options.contains(.cursorUpdate) },
+                      "CursorGroundView must install a cursorUpdate tracking area")
+
+        NSCursor.iBeam.set()
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .mouseMoved,
+            location: NSPoint(x: 100, y: 100),
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 0,
+            pressure: 0
+        ))
+        ground.cursorUpdate(with: event)
+        XCTAssertEqual(NSCursor.current, NSCursor.arrow, "leaving the address field onto CursorGround must restore the arrow cursor")
+    }
+
+    /// ⌘T from a page with The field in the middle of the window on: the
+    /// window's field is made, then the field of the pane just left, which
+    /// never reaches a window. The window's field stays the one on show and
+    /// takes the keys (#2150, #2149).
+    func testFieldOfPageJustLeftDoesNotTakeOverFromNewTabsField() async throws {
+        let browser = makePlainNewTabBrowser()
+        let left = browser.tabs[0].id
+        XCTAssertNotEqual(left, browser.activeID, "the page left is not the tab in front")
+        let (window, field, otherView) = try await hostField(for: browser)
+        defer { window.close() }
+        XCTAssertTrue(field.wanted?() == true)
+
+        // The pane of the page just left, made after the window's field and
+        // gone before it has a window.
+        let pane = NSHostingView(rootView: AddressField(browser: browser, tab: left, size: 14).frame(width: 300, height: 32))
+        pane.frame = NSRect(x: 0, y: 0, width: 320, height: 80)
+        pane.layoutSubtreeIfNeeded()
+        let stale = try XCTUnwrap(findField(in: pane), "expected the left page's AddressField.Field")
+        XCTAssertFalse(stale.wanted?() == true, "a field over a page no longer in front never wants the keys")
+        XCTAssertTrue(field.wanted?() == true, "the new tab's field stays the one on show")
+
+        // Away and asked for again, as ⌘T's request reaches it.
+        XCTAssertTrue(window.makeFirstResponder(otherView))
+        browser.giveFieldTheKeys()
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertNotNil(field.currentEditor(), "the new tab's field takes the keys")
+        withExtendedLifetime(pane) {}
+    }
+
     // MARK: - Helpers
 
     private func makePlainNewTabBrowser() -> Browser {

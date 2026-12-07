@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CryptoKit
+import OSLog
 import Security
 
 // Knowing when there is a newer one, and having it ready.
@@ -465,7 +466,89 @@ final class Updater: ObservableObject {
               let requirement = Swap.developerID(team: team, identifier: feedIdentifier),
               SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess
         else { return nil }
+        // On top of the code signature, never instead of it: a post-quantum
+        // one beside the file, when there is one (idea 1722).
+        let verdict = postQuantum(data, signatureBeside: file)
+        log.notice("feed: post-quantum signature \(String(describing: verdict), privacy: .public)")
+        guard verdict.passes else { return nil }
         return data
+    }
+
+    // MARK: Post-quantum signature (ML-DSA-65), on top of Developer ID
+    //
+    // build.sh signs appcast.json's exact bytes with ML-DSA-65 and puts the
+    // signature in the same ZIP, as appcast.json.mldsa65, when it is handed
+    // the private key (scripts/mldsa). The key never comes near the repo.
+    // It is ADDED to the code signature checked above, never a replacement:
+    // a feed has to pass both. For now a feed with no signature still passes
+    // ("require later"): CryptoKit has ML-DSA only from macOS 26, and Search
+    // runs from 14, where this check is skipped.
+
+    nonisolated static let log = Logger(subsystem: "com.officecommun.search", category: "Updater")
+
+    /// The ML-DSA-65 public key that signs the feed: base64 of its raw
+    /// representation, as `scripts/mldsa-keygen` prints it. EMPTY UNTIL THAT
+    /// IS RUN ONCE: until then the check is skipped (and logged as `noKey`),
+    /// so nothing breaks before there is a key. build.sh and publish.sh read
+    /// this line to check what they sign against it.
+    nonisolated static let postQuantumKey = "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"
+    /// Signed with this context, so the signature means "Search's feed" and
+    /// nothing else signed by the same key.
+    nonisolated static let postQuantumContext = Data("com.officecommun.search.appcast".utf8)
+    nonisolated static let postQuantumFile = "appcast.json.mldsa65"
+
+    enum PostQuantum: Equatable {
+        /// Signed, and the signature holds up for the embedded key.
+        case valid
+        /// Signed, and it doesn't: the feed is refused.
+        case invalid
+        /// No signature beside the feed: passes, for now.
+        case unsigned
+        /// No key embedded yet: skipped.
+        case noKey
+        /// Before macOS 26, no ML-DSA in CryptoKit: skipped.
+        case unsupported
+
+        var passes: Bool { self != .invalid }
+    }
+
+    nonisolated static var postQuantumSupported: Bool {
+        if #available(macOS 26, *) { return true }
+        return false
+    }
+
+    /// The verdict on `feed` (the bytes of appcast.json) and the signature
+    /// file next to it, if any. A signature file that is there but isn't a
+    /// plain, small file counts as a bad signature, not as a missing one.
+    nonisolated static func postQuantum(
+        _ feed: Data, signatureBeside file: URL,
+        key: String = postQuantumKey, supported: Bool = postQuantumSupported
+    ) -> PostQuantum {
+        let path = file.deletingLastPathComponent().appendingPathComponent(postQuantumFile).path
+        // attributesOfItem doesn't follow a link: one there is there.
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else {
+            return postQuantum(feed, signature: nil, key: key, supported: supported)
+        }
+        // Size from the listing first: nothing past 16 KB is read at all.
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = (attributes[.size] as? NSNumber)?.intValue, size <= 16 << 10,
+              let signature = FileManager.default.contents(atPath: path), signature.count <= 16 << 10
+        else { return key.isEmpty ? .noKey : (supported ? .invalid : .unsupported) }
+        return postQuantum(feed, signature: signature, key: key, supported: supported)
+    }
+
+    nonisolated static func postQuantum(
+        _ feed: Data, signature: Data?, key: String = postQuantumKey, supported: Bool = postQuantumSupported
+    ) -> PostQuantum {
+        guard !key.isEmpty else { return .noKey }
+        guard supported else { return .unsupported }
+        guard let signature else { return .unsigned }
+        guard #available(macOS 26, *) else { return .unsupported }
+        // A key that doesn't read is a feed that can't be checked: refused,
+        // like a bad signature (publish.sh checks against the same line).
+        guard let raw = Data(base64Encoded: key), let publicKey = try? MLDSA65.PublicKey(rawRepresentation: raw)
+        else { return .invalid }
+        return publicKey.isValidSignature(signature, for: feed, context: postQuantumContext) ? .valid : .invalid
     }
 
     /// An address from the feed: https, unless the feed itself was pointed

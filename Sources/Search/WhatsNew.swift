@@ -94,6 +94,10 @@ enum WhatsNew {
                since: "1.0.25", get: { $0.pinSlash }, set: { $0.pinSlash = $1 },
                shown: { $0.sidebar && $0.listsPins }, settingsID: "pins.slash"),
 
+        Toggle(title: "Preview every tab on hover", detail: "The card pins show, for any tab in the column too.",
+               since: "1.0.25", get: { $0.tabPreviews }, set: { $0.tabPreviews = $1 },
+               shown: { $0.sidebar }, settingsID: "tabs.preview"),
+
         Toggle(title: "Clear keeps the tab you're on", detail: "A first click on Clear closes the tabs behind it, a second that one too.",
                since: "1.0.25", get: { $0.clearKeepsFront }, set: { $0.clearKeepsFront = $1 }, settingsID: "tabs.clearKeepsFront"),
 
@@ -102,6 +106,9 @@ enum WhatsNew {
 
         Toggle(title: "Escape stops a page that is loading", detail: "Once nothing else is up for Escape to put away, as in Safari.",
                since: "1.0.25", get: { $0.escapeStopsLoading }, set: { $0.escapeStopsLoading = $1 }),
+
+        Toggle(title: "Tab highlights each item on a page", detail: "Tab goes to every link too, not only to fields and buttons, as in Safari.",
+               since: "1.0.25", get: { $0.tabHighlightsLinks }, set: { $0.tabHighlightsLinks = $1 }),
 
         Toggle(title: "Cards and addresses saved in Search", detail: "Under a checkout's boxes after Touch ID. The security code is never kept.",
                since: "1.0.25", get: { $0.fillsCards }, set: { prefs, on in if !on || CardKeeper.usable { prefs.fillsCards = on } },
@@ -298,6 +305,53 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.26", changes: 8, fixes: 16,
+                settings: ["spaces.dots", "tabs.sleep.dimWaitingPins"],
+                lines: [
+                    "Downloads are each profile's own, with a Save to folder for each profile.",
+                    "⌥⇧-click a tab in the background to put it to sleep without opening it.",
+                    "Drag a space's button along its row to put the spaces in another order.",
+                    "Always allow a meeting site to open its app, on the Open app question.",
+                    "A ring shows how far a swipe has to go for a new space.",
+                ],
+                highlights: [
+                    Highlight(symbol: "checkmark.shield", title: "No more quitting on macOS 15",
+                              text: "Opening, changing or closing tabs no longer quits Search on macOS 15."),
+                    Highlight(symbol: "arrow.down.circle", title: "Downloads by profile",
+                              text: "Each profile has its own Downloads list and its own Save to folder."),
+                    Highlight(symbol: "circle.grid.2x1", title: "Spaces as dots",
+                              text: "Other spaces as small dots at the column's foot, and a space's button dragged to reorder."),
+                    Highlight(symbol: "moon.zzz", title: "Sleep a tab unopened",
+                              text: "⌥⇧-click a tab in the background to put it to sleep."),
+                    Highlight(symbol: "puzzlepiece.extension", title: "Extensions keep up",
+                              text: "Switching spaces with many pins no longer hangs, and iCloud.com keeps you signed in with Hide My Email."),
+                ]),
+        Release(version: "1.0.25", changes: 44, fixes: 85,
+                settings: ["window.menuBarOver", "window.lightsFullScreen", "sidebar.floating", "tabs.preview",
+                           "keys.tabLinks", "swipe.taps", "keys.escapeStops", "tabs.newEveryTime", "tabs.newPrivate",
+                           "newtab.high", "tabs.clearKeepsFront", "tabs.keysLeaveOutPins", "pins.slash", "pins.colours",
+                           "pins.sameTab", "spaces.spreadPages", "sidebar.icons.crossMiddle", "tabs.liquid.pins",
+                           "tabs.sleep.selfSaving", "downloads.icons", "media.keepKeys", "launcher.inSearch",
+                           "cards.fill", "passwords.apple.keep", "sites.scripts"],
+                lines: [
+                    "Drag a word onto the tabs and a new tab searches it with your default engine.",
+                    "⌘-click a page in History to open it behind, ⇧⌘-click to open it in front.",
+                    "Edit a bookmark's name and address where it is, on the Bookmarks page.",
+                    "Close Tabs Above and Below in the Tabs menu, and Window › Keep Window on Top.",
+                    "⌘D brings the tab's Back and Forward history along.",
+                ],
+                highlights: [
+                    Highlight(symbol: "arrow.up.left.and.arrow.down.right", title: "Full screen zooms",
+                              text: "The window grows into full screen and shrinks back out, in place of the crossfade."),
+                    Highlight(symbol: "sidebar.left", title: "A narrower column",
+                              text: "Pull the column's edge down to 120 points and the titles stay."),
+                    Highlight(symbol: "mic", title: "Calls on their tabs",
+                              text: "A camera and a microphone mark a tab in a call; click one to pause it."),
+                    Highlight(symbol: "doc.richtext", title: "The whole page as PDF",
+                              text: "Pages that scroll inside a box, as bank statements do, export in full."),
+                    Highlight(symbol: "puzzlepiece.extension", title: "Extensions stay light",
+                              text: "1Password's helper no longer piles up copies, and Some sites no longer takes gigabytes."),
+                ]),
         Release(version: "1.0.24", changes: 35, fixes: 70,
                 settings: ["tabs.privateWindow", "spaces.spread", "tabs.closeWindowWithPage", "tabs.keysLeaveOutPins",
                            "tabs.dropOnto", "extensions.atAddress", "sidebar.foldStays", "window.squareFolded",
@@ -502,6 +556,59 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.26", date: "6 December 2026",
+            headline: "No more quitting on macOS 15, and your fixes.",
+            new: [
+                "Downloads are each profile's own, with a Save to folder for each profile.",
+                "⌥⇧-click a tab in the background to put it to sleep without opening it.",
+                "Always allow a meeting site to open its app, on the Open app question.",
+                "A space's button dragged along its row puts the spaces in another order.",
+                "Other spaces as dots and pins not opened since launch dimmed, each off until you turn it on.",
+            ],
+            better: [
+                "A ring shows how far a swipe in the column has to go for a new space.",
+                "A new space's card brings in its parts one after another.",
+            ],
+            fixed: [
+                "Search quitting on macOS 15 as tabs opened, changed or had their address typed in, or as the last tab closed.",
+                "Switching spaces hanging with an extension installed and many tabs or pins.",
+                "Syncing through a folder stalling the window after a change.",
+                "iCloud.com signing you out with a Hide My Email extension installed.",
+                "An extension asking for the microphone or camera again at every open.",
+                "Pinned extensions out of sight with the column as icons, and the Liquid Glass tab's rim.",
+                "⌘Return in a tab's own address, and Escape on a New Tab opening a pin you closed.",
+                "A light line down the column's edge beside dark pages.",
+            ]
+        ),
+        Notes(
+            version: "1.0.25", date: "5 December 2026",
+            headline: "Full screen that zooms in and out, a narrower column, calls marked on their tabs, and your fixes.",
+            new: [
+                "The column narrows to 120 points with its titles kept.",
+                "A camera and a microphone on a tab in a call; a click on either pauses it.",
+                "A word dragged onto the tabs is searched for, and a row dragged out of the column opens in a window of its own.",
+                "⌘-click and ⇧⌘-click in History, and a bookmark's name and address edited in place.",
+                "Close Tabs Above and Below, Keep Window on Top, and an eye beside a password you're adding.",
+                "The menu bar over the page in full screen, previews of every tab on hover, new tabs that are private and your own page scripts, each off until you turn it on.",
+            ],
+            better: [
+                "The window zooms into full screen and back out, in place of the crossfade.",
+                "⌘D brings the tab's Back and Forward history along.",
+                "Every space side by side has History and Archive in its tray.",
+                "The New tab row sits on top with New tab position on Top.",
+            ],
+            fixed: [
+                "Apps that extensions talk to, 1Password's among them, leaving copies running until Search crashed.",
+                "An extension set to some sites taking gigabytes.",
+                "Export as PDF stopping at the window's height on pages that scroll in a box.",
+                "Your filters missing a site's subdomains, and a user script for …/docs/* missing …/docs/.",
+                "A double-click on a small window's bar, and Split View's close buttons with the tabs across the top.",
+                "Switching profiles in one window, and the field in the middle of the window off centre.",
+                "A sign-in not offered for saving once its password was shown, and Apple Passwords accounts filed under a domain.",
+                "An import from Zen that never finished.",
+            ]
+        ),
         Notes(
             version: "1.0.24", date: "1 December 2026",
             headline: "Private windows, every space side by side, and your fixes.",
